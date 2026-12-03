@@ -17,6 +17,12 @@
 //                FontFile3 로 쓰이고 poppler·Quartz 렌더, pdftotext 추출 전부 정상. 이제 받는다.
 //
 // 그래서 파일을 받기 전에 걸러내고, 무엇을 올려야 하는지 말해 준다.
+//
+// 가변 폰트도 이제 받는다 — 단, 여기를 지나기 **전에** 자리의 굵기로 static 인스턴스를 뽑아서
+// (ui/fontInstance.ts, 축 값은 lib/fontVariation.ts). 위 실측의 세 번째 줄(인스턴스 전체)을 저장하고
+// 서브셋은 static 파일처럼 pdf-lib 이 한다 — 굵기는 맞고 PDF 에는 2KB 대로 들어간다. 그래서 이 판정은
+// 여전히 축이 있는 파일을 막는다: 여기까지 축이 남아 왔다면 인스턴스를 못 뽑은 것(CFF2·컬렉션 안의 face)이거나
+// 옛 버전이 원본 그대로 저장한 것이다.
 
 import { FontFileFacts, Reason } from './types'
 

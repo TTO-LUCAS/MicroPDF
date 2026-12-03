@@ -535,8 +535,8 @@ const MESSAGES = {
   },
   'fonts.scanVariableOnly': {
     en: (p) =>
-      `Only variable files were found for ${n(Number(p.count), 'font', 'fonts')}. Select static font files.`,
-    ko: '폰트 {count}종은 가변 폰트 파일만 찾았습니다. 정적(static) 폰트 파일을 선택하세요.'
+      `Only unsupported variable files (variable OTF or inside a .ttc) were found for ${n(Number(p.count), 'font', 'fonts')}. Add the variable .ttf or static font files.`,
+    ko: '폰트 {count}종은 지원하지 않는 가변 폰트 파일(가변 OTF 또는 .ttc 안의 가변 폰트)만 찾았습니다. 가변 .ttf 또는 정적(static) 폰트 파일을 넣으세요.'
   },
   'fonts.scanRestricted': {
     en: (p) => `The files found for ${n(Number(p.count), 'font', 'fonts')} restrict embedding.`,
@@ -1021,8 +1021,24 @@ const MESSAGES = {
   // ── 올린 폰트 파일 거절 ────────────────────────────────
   // 무엇이 잘못됐는지가 아니라 무엇을 올려야 하는지를 말한다
   'fontFile.variable': {
-    en: 'Variable font files are not supported. Select a static font file for the required style. These files are often in the font download’s static folder.',
-    ko: '가변 폰트 파일은 지원하지 않습니다. 필요한 스타일의 정적(static) 폰트 파일을 선택하세요. 보통 다운로드한 폰트의 static 폴더에서 찾을 수 있습니다.'
+    en: 'Variable fonts inside a font collection (.ttc) are not supported. Select the variable .ttf file or a static font file for the required style.',
+    ko: '폰트 컬렉션(.ttc) 안의 가변 폰트는 지원하지 않습니다. 필요한 스타일의 가변 .ttf 파일이나 정적(static) 폰트 파일을 선택하세요.'
+  },
+  'fontFile.variableOutOfRange': {
+    en: 'This variable font covers weights {min}–{max}, which does not include {slotStyle}. Select a file that has this weight.',
+    ko: '이 가변 폰트의 굵기 범위는 {min}–{max}로, {slotStyle}을(를) 포함하지 않습니다. 이 굵기가 있는 파일을 선택하세요.'
+  },
+  'fontFile.variableNoStyle': {
+    en: 'This variable font cannot produce {slotStyle}. Select a file that has this style.',
+    ko: '이 가변 폰트로는 {slotStyle} 스타일을 만들 수 없습니다. 이 스타일이 있는 파일을 선택하세요.'
+  },
+  'fontFile.variableCff2': {
+    en: 'Variable OTF (CFF2) files are not supported yet. Select the variable TTF or a static font file for {slotStyle}.',
+    ko: '가변 OTF(CFF2) 파일은 아직 지원하지 않습니다. {slotStyle} 스타일의 가변 TTF 또는 정적(static) 폰트 파일을 선택하세요.'
+  },
+  'fontFile.variableFailed': {
+    en: 'Could not create {slotStyle} from this variable font ({error}). Select a static font file instead.',
+    ko: '이 가변 폰트에서 {slotStyle} 스타일을 만들지 못했습니다({error}). 정적(static) 폰트 파일을 선택하세요.'
   },
   'fontFile.noOutlines': {
     en: 'This file has no supported glyph outlines. Select another TTF or OTF font file.',
@@ -1037,12 +1053,12 @@ const MESSAGES = {
     ko: '이 폰트 파일은 비트맵 방식의 포함만 허용하지만 Featherweight는 이를 지원하지 않습니다. 다른 폰트 파일을 선택하세요.'
   },
   'fonts.fileVariable': {
-    en: 'Variable font files are not supported. Replace this file with a static font file for {slotStyle}.',
-    ko: '가변 폰트 파일은 지원하지 않습니다. {slotStyle} 스타일의 정적(static) 폰트 파일로 교체하세요.'
+    en: 'This variable font was saved by an older version and would export at its default weight. Select the file again to create {slotStyle}.',
+    ko: '이전 버전에서 저장한 가변 폰트라 기본 굵기로 내보내집니다. 파일을 다시 선택하면 {slotStyle} 스타일로 만들어 넣습니다.'
   },
   'fonts.fileVariableAs': {
-    en: 'This variable font defaults to {fileStyle}. Select a static font file for {slotStyle}.',
-    ko: '이 가변 폰트의 기본 스타일은 {fileStyle}입니다. {slotStyle} 스타일의 정적(static) 폰트 파일을 선택하세요.'
+    en: 'This variable font was saved by an older version and would export as {fileStyle}. Select the file again to create {slotStyle}.',
+    ko: '이전 버전에서 저장한 가변 폰트라 {fileStyle} 굵기로 내보내집니다. 파일을 다시 선택하면 {slotStyle} 스타일로 만들어 넣습니다.'
   },
   'fonts.fileUnusable': {
     en: 'This file cannot be embedded. Select another font file for {slotStyle}.',
