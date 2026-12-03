@@ -3,7 +3,7 @@
 // 파일 선택창은 보안상 시작 폴더를 지정할 수 없지만, 폴더째 고르는 건 된다 (input webkitdirectory).
 // 폴더 안 파일은 전부 이 컴퓨터에서만 읽힌다.
 //
-// 흐름: 파일 하나를 읽는다 → 그 안의 face 마다 쓸 수 있는지(가변·윤곽 없음) 본다 → 쓸 수 있는 것
+// 흐름: 파일 하나를 읽는다 → 그 안의 face 마다 쓸 수 있는지(윤곽 없음·임베드 금지·뽑을 수 없는 가변) 본다 → 쓸 수 있는 것
 // 중 이름이 맞는 것을 매칭 등급(정확 일치 → 이름표 전체 → 굵기만) → 문서의 글자를 얼마나 덮는지
 // → 문서 글자 크기에 가까운 광학 크기 → 새 판 → 글리프 수 순으로 고른다 → 고른 face 만 단일 폰트
 // 바이트로 뽑아 두고 파일은 놓아준다. 같은
@@ -16,7 +16,7 @@
 // 못 찾은 폰트는 전부 "검사 미완료" 다 — 거기 있었을 수 있으니 "없음" 이라고 단정하지 않는다.
 
 import { extractFace } from '../lib/fontCollection'
-import { FontFacts, screenFontFile } from '../lib/fontFile'
+import { embeddingForbidden, FontFacts, screenFontFile } from '../lib/fontFile'
 import {
   FontFileNames,
   looksLikeFamily,
@@ -26,7 +26,9 @@ import {
   sameFamily
 } from '../lib/fontFolder'
 import { fontKey } from '../lib/fontInventory'
+import { planInstance, VariationInfo } from '../lib/fontVariation'
 import { FontUsage } from '../lib/types'
+import { canInstance, instanceForSlot, variationOf } from './fontInstance'
 import { collectionFaces, createProbe, factsOf, FontProbe, namesOf } from './fontkitAdapter'
 
 export type FoundFont = {
@@ -101,7 +103,13 @@ type Candidate = FontFileNames & {
   face: FontProbe
   facts: FontFacts
   usable: boolean
+  /** 가변인데 인스턴스를 뽑을 수 없는 파일(CFF2) — "가변 파일뿐" 의 근거 */
   variable: boolean
+  /**
+   * 인스턴스를 뽑을 수 있는 가변 파일의 축 정보. 있으면 이 파일은 축 범위 안의 굵기 자리 전부에 맞는다 —
+   * 이름표("Inter"/"Regular")는 기본 인스턴스 하나만 말하므로 matchTier 로는 Bold 자리를 못 찾는다
+   */
+  variation?: VariationInfo
   /** 파일 자신이 임베드를 금지한다(라이선스 플래그) */
   restricted: boolean
 }
@@ -118,6 +126,11 @@ function candidatesOf(
       const names = namesOf(face)
       const facts = factsOf(face)
       const verdict = screenFontFile(facts)
+      const isVariable = !verdict.ok && verdict.reason.code === 'fontFile.variable'
+      const forbidden = embeddingForbidden(facts) !== null
+      // 컬렉션 안의 가변 face 는 드물고 뽑는 경로도 다르다 — 단일 파일만 인스턴스를 뽑는다
+      const instancable =
+        isVariable && !forbidden && faces.length === 1 && canInstance(facts.tables)
       candidates.push({
         fileName,
         family: names.family,
@@ -127,18 +140,36 @@ function candidatesOf(
         index,
         face,
         facts,
-        usable: verdict.ok,
-        variable: !verdict.ok && verdict.reason.code === 'fontFile.variable',
+        usable: verdict.ok || instancable,
+        variable: isVariable && !forbidden && !instancable,
+        ...(instancable ? { variation: variationOf(face, facts.italic) } : {}),
         restricted:
-          !verdict.ok &&
-          (verdict.reason.code === 'fontFile.restricted' ||
-            verdict.reason.code === 'fontFile.bitmapOnly')
+          (isVariable && forbidden) ||
+          (!verdict.ok &&
+            (verdict.reason.code === 'fontFile.restricted' ||
+              verdict.reason.code === 'fontFile.bitmapOnly'))
       })
     } catch {
       broken += 1
     }
   })
   return { candidates, broken }
+}
+
+/**
+ * 이 후보가 이 자리에 맞는 등급. 가변 파일은 같은 family 이고 축 범위가 자리의 굵기·폭·기울기를 낼 수
+ * 있으면 맞는다 — 등급은 2(굵기로 맞춤)로 둬서, 이름이 정확히 맞는 static 파일이 함께 있으면 그쪽이 이긴다.
+ */
+function tierFor(font: FontUsage, candidate: Candidate): MatchTier | null {
+  if (candidate.variation === undefined) return matchTier(font, candidate)
+  if (!sameFamily(candidate.family, font.family)) return null
+  const plan = planInstance(candidate.variation, {
+    style: font.style,
+    weight: font.weight,
+    italic: font.italic,
+    size: font.size
+  })
+  return plan === null ? null : 2
 }
 
 /** 이 파일에 없는 글자 수. 글리프 표가 깨져 조회가 던지면 null — 그 후보만 뺀다 */
@@ -281,7 +312,7 @@ export async function findFontFiles(
         evidenceFor.family = true
       }
       const matched = candidates
-        .map((candidate) => ({ candidate, tier: matchTier(font, candidate) }))
+        .map((candidate) => ({ candidate, tier: tierFor(font, candidate) }))
         .filter((entry): entry is { candidate: Candidate; tier: MatchTier } => entry.tier !== null)
       const usable = matched.filter((entry) => entry.candidate.usable)
       if (matched.length > 0 && usable.length === 0) {
@@ -335,12 +366,27 @@ export async function findFontFiles(
 
       let standalone: Uint8Array
       let probe: FontProbe
-      try {
-        standalone = isCollection ? extractFace(bytes, best.candidate.index) : bytes
-        probe = isCollection ? createProbe(standalone) : best.candidate.face
-      } catch {
-        result.brokenFaces += 1
-        continue
+      let facts = best.candidate.facts
+      let fileName = isCollection ? `${file.name} (${best.candidate.subfamily})` : file.name
+      if (best.candidate.variation !== undefined) {
+        // 가변 파일 — 이 자리의 굵기로 static 인스턴스를 뽑아 그것을 고른 것으로 둔다
+        const instanced = instanceForSlot(bytes, best.candidate.face, best.candidate.facts, font)
+        if (!instanced.ok) {
+          evidenceFor.unusable = true
+          continue
+        }
+        standalone = instanced.bytes
+        probe = instanced.probe
+        facts = factsOf(probe)
+        fileName = `${file.name} (${font.style})`
+      } else {
+        try {
+          standalone = isCollection ? extractFace(bytes, best.candidate.index) : bytes
+          probe = isCollection ? createProbe(standalone) : best.candidate.face
+        } catch {
+          result.brokenFaces += 1
+          continue
+        }
       }
 
       retained += standalone.length - (current?.bytes.length ?? 0)
@@ -349,12 +395,12 @@ export async function findFontFiles(
         return false
       }
       result.found.set(key, {
-        fileName: isCollection ? `${file.name} (${best.candidate.subfamily})` : file.name,
+        fileName,
         family: best.candidate.family,
         subfamily: best.candidate.subfamily,
         bytes: standalone,
         probe,
-        facts: best.candidate.facts,
+        facts,
         tier: best.tier,
         alternatives: alternativesFor(evidenceFor, best.tier),
         missingGlyphs: best.missingGlyphs

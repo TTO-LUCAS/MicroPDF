@@ -216,7 +216,9 @@ describe('scanSummary', () => {
     expect(text).toContain('1 font had multiple matching files')
     expect(text).toContain('Could not save 1 font. Details: quota exceeded')
     expect(text).toContain('The required style was not found for 1 font')
-    expect(text).toContain('Only variable files were found for 1 font')
+    expect(text).toContain(
+      'Only unsupported variable files (variable OTF or inside a .ttc) were found for 1 font'
+    )
     expect(text).toContain('1 not in this folder')
     expect(text).not.toContain('incomplete')
   })
